@@ -145,6 +145,18 @@ lista.
 `google/.secrets/`, `notion/.env`, `whatsapp/.wa-data/`. Y la sesión de WhatsApp
 vive en UNA sola máquina (dos Baileys se pelean el socket).
 
+## Excepción deliberada: Supabase de "Mi progreso"
+
+> Decidido con el usuario el 2026-11-15. La página `mi-progreso` lee sus datos
+> en vivo de Supabase (proyecto `my_tracking`), y Albus los escribe desde el VPS
+> con el PC apagado.
+
+Dos dueños de la misma clave, nadie más: la función `api/progress.js` del repo
+`web/mi-progreso` (env vars de Vercel, solo lectura) y el host del VPS
+(`hermes-vps/hermes/progress/progress.py`, clave en `~/.albus-secrets/supabase.json`).
+Albus, dentro del Docker, solo deja pedidos en una cola (`/albus-bridge/progress/inbox`)
+que un cron del host valida y drena cada minuto. Ningún agente del hub tiene esta clave.
+
 ## Excepción deliberada: el proveedor de correo del VPS
 
 > Decidido con el usuario el 2026-10-06. El VPS es OTRA máquina y tiene que
