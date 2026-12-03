@@ -21,7 +21,7 @@
 // `noUnusedLocals` (TS6133) without ever being needed.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { win32 } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { render } from 'ink'
 
 import { resolveHubDir } from '../core/hub/hub-location'
@@ -37,7 +37,7 @@ import type { Screen } from './screen'
 // it also goes to HubLocation first, which shows it as the current value.
 const variable = (process.env.ALBUS_AGENTS_HUB_DIR ?? '').trim()
 const defaultHub = resolveHubDir({}, process.env.USERPROFILE ?? homedir())
-const needsLocation = variable === '' ? !existsSync(defaultHub) : !win32.isAbsolute(variable)
+const needsLocation = variable === '' ? !existsSync(defaultHub) : !isAbsolute(variable)
 const initialScreen: Screen = needsLocation ? { name: 'hub' } : { name: 'home' }
 
 render(<App initialScreen={initialScreen} />)

@@ -1,5 +1,10 @@
 import { execFile } from 'node:child_process'
 
+/** The PATH lookup tool of each OS: `where` on Windows, `which` everywhere else (the Mac host). */
+export function binaryLookupCommand(platform: NodeJS.Platform): 'where' | 'which' {
+  return platform === 'win32' ? 'where' : 'which'
+}
+
 /**
  * Los CLI instalados por npm en Windows son shims `.cmd`: execFile necesita la
  * ruta resuelta, no el nombre pelado. Se cachea solo el acierto — si el CLI
@@ -12,7 +17,7 @@ export function resolveBinary(
   if (cache.value !== undefined) return Promise.resolve(cache.value)
 
   return new Promise((resolve) => {
-    execFile('where', [name], { encoding: 'utf8' }, (err, stdout) => {
+    execFile(binaryLookupCommand(process.platform), [name], { encoding: 'utf8' }, (err, stdout) => {
       if (err || !stdout) {
         resolve(null)
         return

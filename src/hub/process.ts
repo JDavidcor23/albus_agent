@@ -1,5 +1,5 @@
 import { execFile, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { resolveBinary } from '../providers/cli-common'
 
@@ -26,25 +26,33 @@ async function resolveNpmCliJs(): Promise<string> {
 
   const nodeBin = await resolveBinary('node', nodeCache)
   if (nodeBin !== null) {
-    const nextToNode = join(dirname(nodeBin), 'node_modules', 'npm', 'bin', 'npm-cli.js')
-    if (existsSync(nextToNode)) {
-      npmCliPath = nextToNode
+    // Windows keeps npm next to node.exe; POSIX installs (Homebrew on the Mac
+    // host, nvm, the official pkg) keep it in <prefix>/lib/node_modules.
+    const candidates = [
+      join(dirname(nodeBin), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+      join(dirname(nodeBin), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    ]
+    const found = candidates.find((candidate) => existsSync(candidate))
+    if (found !== undefined) {
+      npmCliPath = found
       return npmCliPath
     }
   }
 
   // Fallback: some installs (nvm, portable Node) keep npm's package next to
-  // npm.cmd instead of next to node.exe.
-  const npmCmd = await resolveBinary('npm.cmd', npmCmdCache)
-  if (npmCmd !== null) {
-    const nextToNpmCmd = join(dirname(npmCmd), 'node_modules', 'npm', 'bin', 'npm-cli.js')
-    if (existsSync(nextToNpmCmd)) {
-      npmCliPath = nextToNpmCmd
+  // the npm launcher instead of next to node. On POSIX the launcher is a
+  // symlink straight to npm-cli.js.
+  const npmLauncher = await resolveBinary(process.platform === 'win32' ? 'npm.cmd' : 'npm', npmCmdCache)
+  if (npmLauncher !== null) {
+    const real = realpathSync(npmLauncher)
+    const candidate = real.endsWith('npm-cli.js') ? real : join(dirname(npmLauncher), 'node_modules', 'npm', 'bin', 'npm-cli.js')
+    if (existsSync(candidate)) {
+      npmCliPath = candidate
       return npmCliPath
     }
   }
 
-  throw new Error('could not find npm-cli.js next to node.exe or next to npm.cmd')
+  throw new Error('could not find npm-cli.js next to node or next to the npm launcher')
 }
 
 export interface ResolvedProgram {
@@ -55,7 +63,7 @@ export interface ResolvedProgram {
 /** `args` is everything AFTER `npm`/`node` in the already-validated command. */
 export async function resolveProgram(program: 'npm' | 'node', args: string[]): Promise<ResolvedProgram> {
   const nodeBin = await resolveBinary('node', nodeCache)
-  if (nodeBin === null) throw new Error('node is not resolvable on PATH ("where node" found nothing)')
+  if (nodeBin === null) throw new Error('node is not resolvable on PATH (where/which node found nothing)')
 
   if (program === 'node') return { file: nodeBin, args }
 

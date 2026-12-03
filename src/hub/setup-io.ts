@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { binaryLookupCommand } from '../providers/cli-common'
 import { extname, join, win32 } from 'node:path'
 
 import type { AgentManifest } from '../core/hub/manifest'
@@ -153,10 +154,10 @@ function runnerOutputTail(result: RunnerResult): string {
   return text.trim().slice(-4000)
 }
 
-/** `where <name>`, 5s hard timeout. Never throws — not found and "took too long" both read as `false`. */
+/** `where <name>` (Windows) or `which <name>` (macOS/Linux), 5s hard timeout. Never throws — not found and "took too long" both read as `false`. */
 export async function whichTool(name: string): Promise<boolean> {
   return new Promise((resolve) => {
-    execFile('where', [name], { timeout: 5_000, windowsHide: true }, (err) => {
+    execFile(binaryLookupCommand(process.platform), [name], { timeout: 5_000, windowsHide: true }, (err) => {
       resolve(err === null)
     })
   })

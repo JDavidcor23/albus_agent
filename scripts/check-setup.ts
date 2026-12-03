@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os'
 import { AgentJsonSchema, parseAgentJson, type AgentSetup } from '../src/core/hub/manifest'
 import { parseDotenv, setDotenvValue } from '../src/core/hub/dotenv'
 import { HUB_FOLDER, hubDirFromParent, resolveHubDir, validateHubParent } from '../src/core/hub/hub-location'
+import { binaryLookupCommand } from '../src/providers/cli-common'
 import { agentsHavingKey, computeSetupStatus, type DiskFacts } from '../src/core/hub/setup-status'
 import {
   KNOWN_TOOLS,
@@ -218,33 +219,58 @@ check(
 
 section('hub-location')
 
+// Windows layout, pinned with path.win32 so it holds on any host OS.
 check(
   'hubDirFromParent joins HUB_FOLDER',
-  hubDirFromParent('C:\\Users\\PC\\Documents\\web') === path.win32.join('C:\\Users\\PC\\Documents\\web', HUB_FOLDER)
+  hubDirFromParent('C:\\Users\\PC\\Documents\\web', path.win32) === path.win32.join('C:\\Users\\PC\\Documents\\web', HUB_FOLDER)
 )
 check(
   'hubDirFromParent idempotent when already agents-hub',
-  hubDirFromParent('C:\\Users\\PC\\Documents\\web\\agents-hub') === 'C:\\Users\\PC\\Documents\\web\\agents-hub'
+  hubDirFromParent('C:\\Users\\PC\\Documents\\web\\agents-hub', path.win32) === 'C:\\Users\\PC\\Documents\\web\\agents-hub'
 )
 
-check('validateHubParent rejects relative', validateHubParent('relative') !== null)
-check('validateHubParent rejects empty', validateHubParent('') !== null)
-check('validateHubParent rejects ..', validateHubParent('C:\\a\\..\\b') !== null)
-check('validateHubParent accepts a clean absolute path', validateHubParent('C:\\Users\\PC\\Documents') === null)
+check('validateHubParent rejects relative', validateHubParent('relative', path.win32) !== null)
+check('validateHubParent rejects empty', validateHubParent('', path.win32) !== null)
+check('validateHubParent rejects ..', validateHubParent('C:\\a\\..\\b', path.win32) !== null)
+check('validateHubParent accepts a clean absolute path', validateHubParent('C:\\Users\\PC\\Documents', path.win32) === null)
 
 check(
   'resolveHubDir uses the trimmed env var when set',
-  resolveHubDir({ ALBUS_AGENTS_HUB_DIR: '  D:\\custom-hub  ' }, 'C:\\Users\\PC') === 'D:\\custom-hub'
+  resolveHubDir({ ALBUS_AGENTS_HUB_DIR: '  D:\\custom-hub  ' }, 'C:\\Users\\PC', path.win32) === 'D:\\custom-hub'
 )
 check(
   'resolveHubDir falls back to default when blank',
-  resolveHubDir({ ALBUS_AGENTS_HUB_DIR: '   ' }, 'C:\\Users\\PC') ===
+  resolveHubDir({ ALBUS_AGENTS_HUB_DIR: '   ' }, 'C:\\Users\\PC', path.win32) ===
     path.win32.join('C:\\Users\\PC', 'Documents', HUB_FOLDER)
 )
 check(
   'resolveHubDir falls back to default when unset',
-  resolveHubDir({}, 'C:\\Users\\PC') === path.win32.join('C:\\Users\\PC', 'Documents', HUB_FOLDER)
+  resolveHubDir({}, 'C:\\Users\\PC', path.win32) === path.win32.join('C:\\Users\\PC', 'Documents', HUB_FOLDER)
 )
+
+// macOS layout (the Mac Mini host): POSIX separators, never a backslash.
+check(
+  'resolveHubDir default on macOS is <home>/Documents/agents-hub',
+  resolveHubDir({}, '/Users/jorgediaz23', path.posix) === '/Users/jorgediaz23/Documents/agents-hub'
+)
+check(
+  'hubDirFromParent on macOS joins with /',
+  hubDirFromParent('/Users/jorgediaz23/Documents/web', path.posix) === '/Users/jorgediaz23/Documents/web/agents-hub'
+)
+check('validateHubParent accepts an absolute macOS path', validateHubParent('/Users/jorgediaz23/Documents', path.posix) === null)
+check('validateHubParent rejects a relative macOS path', validateHubParent('Documents', path.posix) !== null)
+check(
+  'resolveHubDir with no flavor uses the path module of this host',
+  resolveHubDir({}, path.resolve('/home-for-check')) === path.join(path.resolve('/home-for-check'), 'Documents', HUB_FOLDER)
+)
+
+/* ── binary lookup ────────────────────────────────────────────────────── */
+
+section('binary lookup')
+
+check('binaryLookupCommand is where on Windows', binaryLookupCommand('win32') === 'where')
+check('binaryLookupCommand is which on macOS', binaryLookupCommand('darwin') === 'which')
+check('binaryLookupCommand is which on Linux', binaryLookupCommand('linux') === 'which')
 
 /* ── setup-status ─────────────────────────────────────────────────────── */
 
